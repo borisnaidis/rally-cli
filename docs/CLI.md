@@ -792,8 +792,11 @@ rally-cli tags --format json
 # Create a new tag
 rally-cli tags create "sprint-goal"
 
-# Add a tag to a ticket
+# Add a tag to a ticket (creates the tag if missing)
 rally-cli tags add US12345 "sprint-goal"
+
+# Add an existing tag only; fail if it does not exist
+rally-cli tags add US12345 "sprint-goal" --no-create
 
 # Remove a tag from a ticket
 rally-cli tags remove US12345 "sprint-goal"
@@ -827,6 +830,9 @@ rally-cli tickets update US12345 --no-release
 # Add a tag to a ticket
 rally-cli tickets update US12345 --add-tag "sprint-goal"
 
+# Add an existing tag only; fail if it does not exist
+rally-cli tickets update US12345 --add-tag "sprint-goal" --no-create
+
 # Remove a tag from a ticket
 rally-cli tickets update US12345 --remove-tag "backlog"
 ```
@@ -835,7 +841,8 @@ rally-cli tickets update US12345 --remove-tag "backlog"
 |--------|-------------|
 | `--release TEXT` | Release name to schedule into |
 | `--no-release` | Remove from release (unschedule) |
-| `--add-tag TEXT` | Add a tag to the ticket |
+| `--add-tag TEXT` | Add a tag to the ticket (creates it if missing) |
+| `--no-create` | With `--add-tag`: fail if the tag does not exist |
 | `--remove-tag TEXT` | Remove a tag from the ticket |
 
 ---

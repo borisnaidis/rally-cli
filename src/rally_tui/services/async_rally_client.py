@@ -958,7 +958,7 @@ class AsyncRallyClient:
                     # Explicitly remove release assignment
                     rally_data["Release"] = None
 
-                elif key in ("add_tag", "remove_tag"):
+                elif key in ("add_tag", "add_tag_no_create", "remove_tag"):
                     # Tag operations are handled separately via collection endpoints
                     # after the main update; skip adding to rally_data
                     pass
@@ -971,6 +971,12 @@ class AsyncRallyClient:
 
             # Check for tag operations (handled via collection endpoints)
             has_tag_ops = "add_tag" in fields or "remove_tag" in fields
+
+            # Fail before the main update so a missing tag leaves the ticket untouched
+            no_create = bool(fields.get("add_tag_no_create"))
+            if "add_tag" in fields and no_create:
+                if not await self._find_tag(str(fields["add_tag"])):
+                    raise ValueError(f"Tag '{fields['add_tag']}' not found")
 
             if not rally_data and not has_tag_ops:
                 _log.warning(f"No Rally fields to update for {ticket.formatted_id}")
@@ -992,7 +998,8 @@ class AsyncRallyClient:
             # Handle tag add/remove via collection endpoints
             if "add_tag" in fields:
                 tag_name = str(fields["add_tag"])
-                await self.add_tag(ticket, tag_name)
+                if not await self.add_tag(ticket, tag_name, create=not no_create):
+                    raise ValueError(f"Failed to add tag '{tag_name}' to {ticket.formatted_id}")
 
             if "remove_tag" in fields:
                 tag_name = str(fields["remove_tag"])
@@ -1183,12 +1190,14 @@ class AsyncRallyClient:
             _log.error(f"Error fetching tags: {e}")
             return []
 
-    async def add_tag(self, ticket: Ticket, tag_name: str) -> bool:
+    async def add_tag(self, ticket: Ticket, tag_name: str, create: bool = True) -> bool:
         """Add a tag to a ticket. Creates the tag if it doesn't exist.
 
         Args:
             ticket: The ticket to tag.
             tag_name: The tag name to add.
+            create: Create the tag when missing. When False, a missing tag
+                fails the call instead.
 
         Returns:
             True on success, False on failure.
@@ -1202,6 +1211,9 @@ class AsyncRallyClient:
         try:
             # Find or create the tag
             tag = await self._find_tag(tag_name)
+            if not tag and not create:
+                _log.warning(f"Tag not found: {tag_name}")
+                return False
             if not tag:
                 tag = await self.create_tag(tag_name)
                 if not tag:

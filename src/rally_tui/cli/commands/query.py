@@ -433,6 +433,12 @@ def tickets_show(ctx: CLIContext, ticket_id: str, sub_format: str | None) -> Non
 @click.option("--release", default=None, help="Release name to schedule into.")
 @click.option("--no-release", is_flag=True, default=False, help="Remove from release (unschedule).")
 @click.option("--add-tag", default=None, help="Add a tag to the ticket.")
+@click.option(
+    "--no-create",
+    is_flag=True,
+    default=False,
+    help="With --add-tag: fail if the tag does not exist instead of creating it.",
+)
 @click.option("--remove-tag", default=None, help="Remove a tag from the ticket.")
 @click.option("--blocked/--no-blocked", default=None, help="Set/clear blocked status.")
 @click.option("--blocked-reason", default=None, help="Reason for blocking.")
@@ -483,6 +489,7 @@ def tickets_update(
     release: str | None,
     no_release: bool,
     add_tag: str | None,
+    no_create: bool,
     remove_tag: str | None,
     blocked: bool | None,
     blocked_reason: str | None,
@@ -509,6 +516,7 @@ def tickets_update(
         rally-cli tickets update US12345 --release "2026.Q1"
         rally-cli tickets update US12345 --no-release
         rally-cli tickets update US12345 --add-tag "sprint-goal"
+        rally-cli tickets update US12345 --add-tag "sprint-goal" --no-create
         rally-cli tickets update US12345 --remove-tag "backlog"
         rally-cli tickets update US12345 US12346 US12347 --state "Completed"
         rally-cli tickets update DE67890 --defect-state "Closed"
@@ -577,9 +585,19 @@ def tickets_update(
     elif release is not None:
         fields["release"] = release
         changes["release"] = release
+    if no_create and add_tag is None:
+        result = CLIResult(
+            success=False,
+            data=None,
+            error="--no-create requires --add-tag.",
+        )
+        click.echo(ctx.formatter.format_error(result), err=True)
+        sys.exit(2)
     if add_tag is not None:
         fields["add_tag"] = add_tag
         changes["add_tag"] = add_tag
+        if no_create:
+            fields["add_tag_no_create"] = True
     if remove_tag is not None:
         fields["remove_tag"] = remove_tag
         changes["remove_tag"] = remove_tag

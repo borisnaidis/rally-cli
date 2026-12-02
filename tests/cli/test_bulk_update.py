@@ -98,6 +98,43 @@ class TestStateFlagMapsToScheduleState:
         assert "state" not in call_fields
 
 
+class TestAddTagNoCreate:
+    """--no-create with --add-tag must reach the client as a field."""
+
+    @patch("rally_tui.cli.commands.query.AsyncRallyClient")
+    def test_no_create_sends_flag(self, mock_client_cls):
+        ticket = _make_ticket("US12345")
+        mock_client_cls.return_value = _mock_client_for_update({"US12345": ticket})
+
+        runner = CliRunner(env={"RALLY_APIKEY": "test_key"})
+        result = runner.invoke(
+            cli, ["tickets", "update", "US12345", "--add-tag", "vibe", "--no-create"]
+        )
+
+        assert result.exit_code == 0
+        _, call_fields = mock_client_cls.return_value.update_ticket.call_args.args
+        assert call_fields["add_tag"] == "vibe"
+        assert call_fields["add_tag_no_create"] is True
+
+    @patch("rally_tui.cli.commands.query.AsyncRallyClient")
+    def test_add_tag_alone_does_not_send_flag(self, mock_client_cls):
+        ticket = _make_ticket("US12345")
+        mock_client_cls.return_value = _mock_client_for_update({"US12345": ticket})
+
+        runner = CliRunner(env={"RALLY_APIKEY": "test_key"})
+        runner.invoke(cli, ["tickets", "update", "US12345", "--add-tag", "vibe"])
+
+        _, call_fields = mock_client_cls.return_value.update_ticket.call_args.args
+        assert "add_tag_no_create" not in call_fields
+
+    def test_no_create_without_add_tag_exits_2(self):
+        runner = CliRunner(env={"RALLY_APIKEY": "test_key"})
+        result = runner.invoke(
+            cli, ["tickets", "update", "US12345", "--state", "Accepted", "--no-create"]
+        )
+        assert result.exit_code == 2
+
+
 class TestBulkUpdateMultipleIds:
     """Tests for updating multiple tickets at once."""
 
