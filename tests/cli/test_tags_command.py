@@ -239,6 +239,52 @@ class TestTagsAdd:
         result = runner.invoke(cli, ["tags", "add", "US99999", "sprint-goal"])
         assert result.exit_code == 1
 
+    @patch("rally_tui.cli.commands.tags.AsyncRallyClient")
+    def test_tags_add_creates_tag_by_default(self, mock_client_cls):
+        """Without --no-create, add_tag may create the tag."""
+        ticket = _make_ticket()
+        mock_client = AsyncMock()
+        mock_client.get_ticket = AsyncMock(return_value=ticket)
+        mock_client.add_tag = AsyncMock(return_value=True)
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=None)
+        mock_client_cls.return_value = mock_client
+
+        runner = CliRunner(env={"RALLY_APIKEY": "test_key"})
+        runner.invoke(cli, ["tags", "add", "US12345", "sprint-goal"])
+        mock_client.add_tag.assert_awaited_once_with(ticket, "sprint-goal", create=True)
+
+    @patch("rally_tui.cli.commands.tags.AsyncRallyClient")
+    def test_tags_add_no_create_passes_flag(self, mock_client_cls):
+        """--no-create tells the client not to create the tag."""
+        ticket = _make_ticket()
+        mock_client = AsyncMock()
+        mock_client.get_ticket = AsyncMock(return_value=ticket)
+        mock_client.add_tag = AsyncMock(return_value=True)
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=None)
+        mock_client_cls.return_value = mock_client
+
+        runner = CliRunner(env={"RALLY_APIKEY": "test_key"})
+        result = runner.invoke(cli, ["tags", "add", "US12345", "sprint-goal", "--no-create"])
+        assert result.exit_code == 0
+        mock_client.add_tag.assert_awaited_once_with(ticket, "sprint-goal", create=False)
+
+    @patch("rally_tui.cli.commands.tags.AsyncRallyClient")
+    def test_tags_add_no_create_missing_tag_fails(self, mock_client_cls):
+        """--no-create exits 1 and names the missing tag when the client refuses."""
+        mock_client = AsyncMock()
+        mock_client.get_ticket = AsyncMock(return_value=_make_ticket())
+        mock_client.add_tag = AsyncMock(return_value=False)
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=None)
+        mock_client_cls.return_value = mock_client
+
+        runner = CliRunner(env={"RALLY_APIKEY": "test_key"})
+        result = runner.invoke(cli, ["tags", "add", "US12345", "nope", "--no-create"])
+        assert result.exit_code == 1
+        assert "nope" in result.output
+
     def test_tags_add_invalid_ticket_id(self):
         """Adding a tag with invalid ticket ID exits 2."""
         runner = CliRunner(env={"RALLY_APIKEY": "test_key"})

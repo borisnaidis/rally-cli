@@ -403,12 +403,14 @@ class RallyClientProtocol(Protocol):
         """
         ...
 
-    def add_tag(self, ticket: Ticket, tag_name: str) -> bool:
+    def add_tag(self, ticket: Ticket, tag_name: str, create: bool = True) -> bool:
         """Add a tag to a ticket. Creates the tag if it doesn't exist.
 
         Args:
             ticket: The ticket to tag.
             tag_name: The tag name to add.
+            create: Create the tag when missing. When False, a missing tag
+                fails the call instead.
 
         Returns:
             True on success, False on failure.

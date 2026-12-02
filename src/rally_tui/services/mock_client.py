@@ -999,7 +999,10 @@ class MockRallyClient:
                         kwargs["release"] = ""
                     elif key == "add_tag":
                         # Handle tag add via ticket_tags tracking
-                        self.add_tag(t, str(value))
+                        if not self.add_tag(
+                            t, str(value), create=not fields.get("add_tag_no_create")
+                        ):
+                            raise ValueError(f"Tag '{value}' not found")
                     elif key == "remove_tag":
                         # Handle tag remove via ticket_tags tracking
                         self.remove_tag(t, str(value))
@@ -1076,12 +1079,14 @@ class MockRallyClient:
         """
         return sorted(self._tags, key=lambda t: t.name)
 
-    def add_tag(self, ticket: Ticket, tag_name: str) -> bool:
+    def add_tag(self, ticket: Ticket, tag_name: str, create: bool = True) -> bool:
         """Add a tag to a ticket. Creates the tag if it doesn't exist.
 
         Args:
             ticket: The ticket to tag.
             tag_name: The tag name to add.
+            create: Create the tag when missing. When False, a missing tag
+                fails the call instead.
 
         Returns:
             True on success, False on failure.
@@ -1092,6 +1097,8 @@ class MockRallyClient:
             if tag.name == tag_name:
                 found = True
                 break
+        if not found and not create:
+            return False
         if not found:
             new_tag = self.create_tag(tag_name)
             if not new_tag:

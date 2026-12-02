@@ -165,19 +165,31 @@ def tags_create(ctx: CLIContext, tag_name: str, sub_format: str | None) -> None:
 @tags.command("add")
 @click.argument("ticket_id")
 @click.argument("tag_name")
+@click.option(
+    "--no-create",
+    is_flag=True,
+    help="Fail if the tag does not exist instead of creating it.",
+)
 @format_option
 @pass_context
-def tags_add(ctx: CLIContext, ticket_id: str, tag_name: str, sub_format: str | None) -> None:
+def tags_add(
+    ctx: CLIContext,
+    ticket_id: str,
+    tag_name: str,
+    no_create: bool,
+    sub_format: str | None,
+) -> None:
     """Add a tag to a ticket.
 
     TICKET_ID is the formatted ID (e.g., US12345, DE67890).
-    TAG_NAME is the tag to add.
+    TAG_NAME is the tag to add. A missing tag is created unless --no-create is set.
 
     Examples:
 
     \b
         rally-cli tags add US12345 "sprint-goal"
         rally-cli tags add DE67890 "technical-debt"
+        rally-cli tags add US12345 "sprint-goal" --no-create
     """
     apply_format_override(ctx, sub_format)
     require_apikey(ctx)
@@ -195,7 +207,7 @@ def tags_add(ctx: CLIContext, ticket_id: str, tag_name: str, sub_format: str | N
             ticket = await client.get_ticket(ticket_id)
             if not ticket:
                 return None
-            return await client.add_tag(ticket, tag_name)
+            return await client.add_tag(ticket, tag_name, create=not no_create)
 
     try:
         updated = asyncio.run(_do_add())
@@ -224,7 +236,12 @@ def tags_add(ctx: CLIContext, ticket_id: str, tag_name: str, sub_format: str | N
         result = CLIResult(
             success=False,
             data=None,
-            error=f"Ticket {ticket_id} not found or failed to add tag.",
+            error=(
+                f"Ticket {ticket_id} not found, tag '{tag_name}' does not exist, "
+                "or the update failed."
+                if no_create
+                else f"Ticket {ticket_id} not found or failed to add tag."
+            ),
         )
         click.echo(ctx.formatter.format_error(result), err=True)
         sys.exit(1)
