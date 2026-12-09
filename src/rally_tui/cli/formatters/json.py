@@ -476,6 +476,7 @@ class JSONFormatter(BaseFormatter):
             "release": feature.release,
             "story_count": feature.story_count,
             "description": feature.description,
+            "notes": feature.notes,
         }
 
     def format_config(self, result: CLIResult) -> str:

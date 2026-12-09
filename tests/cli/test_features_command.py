@@ -2,10 +2,13 @@
 
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from click.testing import CliRunner
 
 from rally_tui.cli.main import cli
+from rally_tui.config import RallyConfig
 from rally_tui.models import Feature, Ticket
+from rally_tui.services.async_rally_client import AsyncRallyClient
 
 
 def _make_feature(
@@ -17,6 +20,7 @@ def _make_feature(
     story_count: int = 5,
     object_id: str = "feat1",
     description: str = "",
+    notes: str = "",
 ) -> Feature:
     """Create a Feature for testing."""
     return Feature(
@@ -28,6 +32,7 @@ def _make_feature(
         release=release,
         story_count=story_count,
         description=description,
+        notes=notes,
     )
 
 
@@ -277,3 +282,126 @@ class TestFeaturesErrorCases:
         result = runner.invoke(cli, ["features"])
         assert result.exit_code == 1
         assert "Authentication failed" in result.output
+
+
+def _mock_update_client(mock_client_cls, existing: Feature, updated: Feature) -> AsyncMock:
+    mock_client = AsyncMock()
+    mock_client.get_features = AsyncMock(return_value=[existing])
+    mock_client.update_feature = AsyncMock(return_value=updated)
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=None)
+    mock_client_cls.return_value = mock_client
+    return mock_client
+
+
+class TestFeaturesUpdate:
+    """Tests for 'features update'."""
+
+    @patch("rally_tui.cli.commands.features.AsyncRallyClient")
+    def test_description_appends_by_default(self, mock_client_cls):
+        old = _make_feature(description="<p>old</p>")
+        client = _mock_update_client(mock_client_cls, old, old)
+        runner = CliRunner(env={"RALLY_APIKEY": "k"})
+        result = runner.invoke(cli, ["features", "update", "F59625", "--description", "<p>new</p>"])
+        assert result.exit_code == 0, result.output
+        client.update_feature.assert_awaited_once_with(
+            old, {"Description": "<p>old</p><br/><p>new</p>"}
+        )
+
+    @patch("rally_tui.cli.commands.features.AsyncRallyClient")
+    def test_description_file_overwrite_replaces(self, mock_client_cls, tmp_path):
+        old = _make_feature(description="<p>gpnp</p>")
+        client = _mock_update_client(mock_client_cls, old, old)
+        f = tmp_path / "d.html"
+        f.write_text("<p>cinp</p>")
+        runner = CliRunner(env={"RALLY_APIKEY": "k"})
+        args = ["features", "update", "F59625", "--description-file", str(f)]
+        result = runner.invoke(cli, [*args, "--overwrite", "--name", "N"])
+        assert result.exit_code == 0, result.output
+        client.update_feature.assert_awaited_once_with(
+            old, {"Name": "N", "Description": "<p>cinp</p>"}
+        )
+
+    @patch("rally_tui.cli.commands.features.AsyncRallyClient")
+    def test_notes_append_and_description_overwrite(self, mock_client_cls, tmp_path):
+        old = _make_feature(description="<p>d</p>", notes="<p>n</p>")
+        client = _mock_update_client(mock_client_cls, old, old)
+        runner = CliRunner(env={"RALLY_APIKEY": "k"})
+        result = runner.invoke(cli, ["features", "update", "F59625", "--notes", "<p>n2</p>"])
+        assert result.exit_code == 0, result.output
+        client.update_feature.assert_awaited_with(old, {"Notes": "<p>n</p><br/><p>n2</p>"})
+
+        f = tmp_path / "n.html"
+        f.write_text("<p>only</p>")
+        args = ["features", "update", "F59625", "--notes-file", str(f), "--overwrite"]
+        result = runner.invoke(cli, args)
+        assert result.exit_code == 0, result.output
+        client.update_feature.assert_awaited_with(old, {"Notes": "<p>only</p>"})
+
+    @patch("rally_tui.cli.commands.features.AsyncRallyClient")
+    def test_show_json_includes_notes(self, mock_client_cls):
+        feature = _make_feature(notes="<p>result</p>")
+        _mock_update_client(mock_client_cls, feature, feature)
+        runner = CliRunner(env={"RALLY_APIKEY": "k"})
+        result = runner.invoke(cli, ["features", "show", "F59625", "--format", "json"])
+        assert result.exit_code == 0, result.output
+        assert "<p>result</p>" in result.output
+
+    @patch("rally_tui.cli.commands.features.AsyncRallyClient")
+    def test_not_found_exits_1(self, mock_client_cls):
+        client = _mock_update_client(mock_client_cls, _make_feature(), _make_feature())
+        client.get_features = AsyncMock(return_value=[])
+        runner = CliRunner(env={"RALLY_APIKEY": "k"})
+        result = runner.invoke(cli, ["features", "update", "F1", "--name", "x"])
+        assert result.exit_code == 1
+        client.update_feature.assert_not_awaited()
+
+    @patch("rally_tui.cli.commands.features.AsyncRallyClient")
+    def test_rally_rejection_exits_1(self, mock_client_cls):
+        client = _mock_update_client(mock_client_cls, _make_feature(), _make_feature())
+        client.update_feature = AsyncMock(side_effect=ValueError("Rally rejected update"))
+        runner = CliRunner(env={"RALLY_APIKEY": "k"})
+        result = runner.invoke(cli, ["features", "update", "F1", "--name", "x"])
+        assert result.exit_code == 1
+        assert "Rally rejected update" in result.output
+
+    def test_no_fields_exits_2(self):
+        runner = CliRunner(env={"RALLY_APIKEY": "k"})
+        assert runner.invoke(cli, ["features", "update", "F1"]).exit_code == 2
+
+    def test_invalid_id_exits_2(self):
+        runner = CliRunner(env={"RALLY_APIKEY": "k"})
+        assert runner.invoke(cli, ["features", "update", "US1", "--name", "x"]).exit_code == 2
+
+    @pytest.mark.parametrize("field", ["description", "notes"])
+    def test_text_and_file_exits_2(self, tmp_path, field):
+        f = tmp_path / "x.html"
+        f.write_text("x")
+        runner = CliRunner(env={"RALLY_APIKEY": "k"})
+        args = ["features", "update", "F1", f"--{field}", "a", f"--{field}-file", str(f)]
+        assert runner.invoke(cli, args).exit_code == 2
+
+
+class TestAsyncClientUpdateFeature:
+    """Tests for AsyncRallyClient.update_feature."""
+
+    @pytest.mark.asyncio
+    async def test_posts_fields_and_refetches(self):
+        client = AsyncRallyClient(RallyConfig(apikey="x"))
+        client._post = AsyncMock(return_value={"OperationResult": {"Errors": []}})  # type: ignore[method-assign]
+        refetched = _make_feature(name="New")
+        client.get_features = AsyncMock(return_value=[refetched])  # type: ignore[method-assign]
+        result = await client.update_feature(_make_feature(object_id="42"), {"Name": "New"})
+        client._post.assert_awaited_once_with(
+            "/portfolioitem/feature/42", data={"PortfolioItem": {"Name": "New"}}
+        )
+        assert result is refetched
+
+    @pytest.mark.asyncio
+    async def test_raises_on_rally_errors(self):
+        client = AsyncRallyClient(RallyConfig(apikey="x"))
+        client._post = AsyncMock(  # type: ignore[method-assign]
+            return_value={"OperationResult": {"Errors": ["Could not set value"]}}
+        )
+        with pytest.raises(ValueError, match="Could not set value"):
+            await client.update_feature(_make_feature(object_id="42"), {"Name": "x"})

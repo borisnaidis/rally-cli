@@ -1676,7 +1676,9 @@ class AsyncRallyClient:
 
         try:
             params: dict[str, Any] = {
-                "fetch": "ObjectID,FormattedID,Name,State,Owner,Release,UserStories,Description",
+                "fetch": (
+                    "ObjectID,FormattedID,Name,State,Owner,Release,UserStories,Description,Notes"
+                ),
                 "pagesize": min(count, MAX_PAGE_SIZE),
                 "order": "FormattedID desc",
                 "projectScopeUp": "true",
@@ -1699,6 +1701,31 @@ class AsyncRallyClient:
         except Exception as e:
             _log.error(f"Error fetching features: {e}")
             return []
+
+    async def update_feature(self, feature: Feature, fields: dict[str, Any]) -> Feature | None:
+        """Update fields on a Feature and return it re-fetched from Rally.
+
+        Fields use Rally names (Name, Description, Notes) and are sent unchanged.
+
+        Raises:
+            ValueError: If the feature has no object_id or Rally rejects the update.
+        """
+        if not feature.object_id:
+            raise ValueError(f"Cannot update {feature.formatted_id}: no object_id")
+
+        _log.info(f"Updating {feature.formatted_id} with fields: {list(fields.keys())}")
+        response = await self._post(
+            f"/portfolioitem/feature/{feature.object_id}",
+            data={"PortfolioItem": fields},
+        )
+        # Rally returns HTTP 200 for rejected updates; errors are in the body.
+        errors = response.get("OperationResult", {}).get("Errors", [])
+        if errors:
+            raise ValueError(f"Rally rejected update for {feature.formatted_id}: {errors}")
+
+        sanitized_id = self._sanitize_query_value(feature.formatted_id)
+        updated = await self.get_features(query=f'(FormattedID = "{sanitized_id}")', count=1)
+        return updated[0] if updated else None
 
     async def get_feature_children(self, feature_id: str) -> list[Ticket]:
         """Fetch child user stories for a feature by its formatted ID.
@@ -1778,6 +1805,7 @@ class AsyncRallyClient:
             release=release,
             story_count=story_count,
             description=item.get("Description") or "",
+            notes=item.get("Notes") or "",
         )
 
     async def set_parent(self, ticket: Ticket, parent_id: str) -> Ticket | None:

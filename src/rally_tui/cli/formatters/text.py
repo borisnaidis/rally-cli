@@ -737,6 +737,12 @@ class TextFormatter(BaseFormatter):
             for desc_line in feature.description.splitlines():
                 lines.append(f"  {desc_line}")
 
+        if feature.notes:
+            lines.append("")
+            lines.append("Notes:")
+            for notes_line in feature.notes.splitlines():
+                lines.append(f"  {notes_line}")
+
         if children:
             lines.append("")
             lines.append("Child Stories:")
