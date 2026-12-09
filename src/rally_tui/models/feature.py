@@ -18,6 +18,7 @@ class Feature:
     release: str = ""
     story_count: int = 0
     description: str = ""
+    notes: str = ""
 
     @property
     def display_text(self) -> str:

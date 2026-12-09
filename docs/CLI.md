@@ -932,6 +932,7 @@ View Rally portfolio features (epics) and their child stories.
 ```bash
 rally-cli features [OPTIONS]
 rally-cli features show FEATURE_ID [OPTIONS]
+rally-cli features update FEATURE_ID [OPTIONS]
 ```
 
 #### Subcommands
@@ -940,6 +941,7 @@ rally-cli features show FEATURE_ID [OPTIONS]
 |------------|-------------|
 | *(none)* | List all features in the project |
 | `show` | Show details for a specific feature |
+| `update` | Update a feature's name, description or notes |
 
 #### List Options
 
@@ -954,6 +956,22 @@ rally-cli features show FEATURE_ID [OPTIONS]
 |--------|-------------|
 | `--children` | Show child user stories |
 | `--format [text\|json\|csv]` | Output format |
+
+#### Update Options
+
+| Option | Description |
+|--------|-------------|
+| `--name TEXT` | Rename the feature |
+| `--description TEXT` | Append to description (or set if empty) |
+| `--description-file PATH` | Append description from file |
+| `--notes TEXT` | Append to notes (or set if empty) |
+| `--notes-file PATH` | Append notes from file |
+| `--overwrite` | Replace description/notes instead of appending |
+| `--format [text\|json\|csv]` | Output format |
+
+Description and notes are HTML. To edit text in place, take `description` or
+`notes` from `features show --format json`, edit it, and write it back with
+`--description-file` or `--notes-file` and `--overwrite`.
 
 #### Examples
 
@@ -975,6 +993,12 @@ rally-cli features show F59625 --children
 
 # Show feature in JSON
 rally-cli features show F59625 --format json
+
+# Replace a feature's description
+rally-cli features update F59625 --description-file desc.html --overwrite
+
+# Append to a feature's notes
+rally-cli features update F59625 --notes "<p>Result: done</p>"
 ```
 
 #### Output
